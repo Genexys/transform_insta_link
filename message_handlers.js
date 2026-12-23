@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DELETE_CALLBACK_PREFIX = void 0;
+exports.TELEGRAM_ALBUM_MAX = exports.DELETE_CALLBACK_PREFIX = void 0;
 exports.registerMessageHandlers = registerMessageHandlers;
+exports.splitIntoAlbums = splitIntoAlbums;
 const app_env_1 = require("./app_env");
 const db_1 = require("./db");
 const link_utils_1 = require("./link_utils");
@@ -653,13 +654,12 @@ async function maybeSendInstaCarouselAlbum(bot, chatId, socialLinks, sourceMsg) 
         });
         return;
     }
-    const slice = media.slice(0, 10);
     const username = result.data.owner_username
         ? `@${result.data.owner_username}`
         : '';
     const caption = (result.data.caption || '').slice(0, 900);
     const headerText = [username, caption].filter(Boolean).join('\n\n');
-    const album = slice.map((entry, idx) => {
+    const album = media.map((entry, idx) => {
         const base = {
             media: entry.url,
             caption: idx === 0 && headerText ? headerText : undefined,
@@ -681,21 +681,40 @@ async function maybeSendInstaCarouselAlbum(bot, chatId, socialLinks, sourceMsg) 
     };
     if (threadId)
         albumOptions.message_thread_id = threadId;
-    try {
-        await bot.sendMediaGroup(chatId, album, albumOptions);
-        runtime_1.log.info('Insta carousel album sent', {
-            chatId,
-            shortcode,
-            count: slice.length,
-            threadId,
-        });
+    const albums = splitIntoAlbums(album);
+    for (const [part, items] of albums.entries()) {
+        try {
+            await bot.sendMediaGroup(chatId, items, albumOptions);
+        }
+        catch (err) {
+            runtime_1.log.warn('sendMediaGroup failed', {
+                chatId,
+                shortcode,
+                threadId,
+                part: part + 1,
+                parts: albums.length,
+                err: String(err),
+            });
+            return;
+        }
     }
-    catch (err) {
-        runtime_1.log.warn('sendMediaGroup failed', {
-            chatId,
-            shortcode,
-            threadId,
-            err: String(err),
-        });
+    runtime_1.log.info('Insta carousel album sent', {
+        chatId,
+        shortcode,
+        count: album.length,
+        parts: albums.length,
+        threadId,
+    });
+}
+exports.TELEGRAM_ALBUM_MAX = 10;
+function splitIntoAlbums(items, max = exports.TELEGRAM_ALBUM_MAX) {
+    const parts = Math.ceil(items.length / max);
+    const albums = [];
+    let start = 0;
+    for (let i = 0; i < parts; i++) {
+        const size = Math.ceil((items.length - start) / (parts - i));
+        albums.push(items.slice(start, start + size));
+        start += size;
     }
+    return albums;
 }

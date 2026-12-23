@@ -976,14 +976,13 @@ async function maybeSendInstaCarouselAlbum(
     return;
   }
 
-  const slice = media.slice(0, 10);
   const username = result.data.owner_username
     ? `@${result.data.owner_username}`
     : '';
   const caption = (result.data.caption || '').slice(0, 900);
   const headerText = [username, caption].filter(Boolean).join('\n\n');
 
-  const album = slice.map((entry, idx) => {
+  const album = media.map((entry, idx) => {
     const base = {
       media: entry.url,
       caption: idx === 0 && headerText ? headerText : undefined,
@@ -1010,24 +1009,48 @@ async function maybeSendInstaCarouselAlbum(
   };
   if (threadId) albumOptions.message_thread_id = threadId;
 
-  try {
-    await bot.sendMediaGroup(
-      chatId,
-      album as InputMedia[],
-      albumOptions
-    );
-    log.info('Insta carousel album sent', {
-      chatId,
-      shortcode,
-      count: slice.length,
-      threadId,
-    });
-  } catch (err) {
-    log.warn('sendMediaGroup failed', {
-      chatId,
-      shortcode,
-      threadId,
-      err: String(err),
-    });
+  // An Instagram carousel holds up to 20 items, a Telegram album 10: send it
+  // as several albums, in order.
+  const albums = splitIntoAlbums(album);
+  for (const [part, items] of albums.entries()) {
+    try {
+      await bot.sendMediaGroup(chatId, items as InputMedia[], albumOptions);
+    } catch (err) {
+      log.warn('sendMediaGroup failed', {
+        chatId,
+        shortcode,
+        threadId,
+        part: part + 1,
+        parts: albums.length,
+        err: String(err),
+      });
+      return;
+    }
   }
+  log.info('Insta carousel album sent', {
+    chatId,
+    shortcode,
+    count: album.length,
+    parts: albums.length,
+    threadId,
+  });
+}
+
+export const TELEGRAM_ALBUM_MAX = 10;
+
+// Split into as few albums as fit, of near-equal size: 11 items go as 6 + 5,
+// never 10 + 1, since Telegram wants at least 2 items in an album.
+export function splitIntoAlbums<T>(
+  items: T[],
+  max = TELEGRAM_ALBUM_MAX
+): T[][] {
+  const parts = Math.ceil(items.length / max);
+  const albums: T[][] = [];
+  let start = 0;
+  for (let i = 0; i < parts; i++) {
+    const size = Math.ceil((items.length - start) / (parts - i));
+    albums.push(items.slice(start, start + size));
+    start += size;
+  }
+  return albums;
 }
