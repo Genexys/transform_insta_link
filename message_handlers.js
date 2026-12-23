@@ -216,6 +216,36 @@ function registerMessageHandlers(bot, resolvers, options) {
             (0, db_1.logLinkEvent)((0, link_utils_1.classifySocialLink)(link) ?? 'other', 'inline', false, undefined, result.from.id);
         }
     });
+    async function replyShareUnresolved(msg, isGroup, links) {
+        const chatId = msg.chat.id;
+        const handledKey = `${chatId}:${msg.message_id}`;
+        const known = handledLinksByMessage.get(handledKey);
+        const fresh = links.filter(link => !known?.has(link));
+        if (fresh.length === 0)
+            return;
+        const chatSettings = isGroup ? await (0, db_1.getChatSettings)(chatId) : null;
+        if (chatSettings?.disabled_platforms?.includes('instagram'))
+            return;
+        rememberHandledLinks(handledKey, fresh);
+        const L = (0, i18n_1.strings)(isGroup
+            ? ((0, i18n_1.normalizeLang)(chatSettings?.language) ?? 'ru')
+            : (0, i18n_1.langFromCode)(msg.from?.language_code));
+        const threadId = msg
+            .message_thread_id;
+        try {
+            await bot.sendMessage(chatId, L.instaShareUnresolved, {
+                reply_parameters: {
+                    message_id: msg.message_id,
+                    allow_sending_without_reply: true,
+                },
+                link_preview_options: { is_disabled: true },
+                ...(isGroup && threadId ? { message_thread_id: threadId } : {}),
+            });
+        }
+        catch (err) {
+            runtime_1.log.warn('Share link note failed', { chatId, err: String(err) });
+        }
+    }
     async function offerYouTubeDownload(msg, messageText, isGroup) {
         if (!options.downloadsEnabled)
             return;
@@ -292,6 +322,10 @@ function registerMessageHandlers(bot, resolvers, options) {
         });
         let socialLinks = (0, link_utils_1.findsocialLinks)(messageText, { instagramShare: true });
         const shareTargets = await resolveShareLinks(socialLinks, chatId);
+        const unresolvedShare = socialLinks.filter(link => (0, link_utils_1.isInstagramShareLink)(link) && !shareTargets.has(link));
+        if (unresolvedShare.length > 0) {
+            await replyShareUnresolved(msg, isGroup, unresolvedShare);
+        }
         socialLinks = socialLinks.filter(link => !(0, link_utils_1.isInstagramShareLink)(link) || shareTargets.has(link));
         const target = (link) => shareTargets.get(link) ?? link;
         if (socialLinks.length === 0) {

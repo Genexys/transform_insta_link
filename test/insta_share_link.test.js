@@ -122,7 +122,9 @@ function createBot() {
   return bot;
 }
 
-async function send(text) {
+let messageId = 10;
+async function send(text, messages = 1) {
+  messageId += 1;
   const bot = createBot();
   const fixed = [];
   registerMessageHandlers(
@@ -139,16 +141,16 @@ async function send(text) {
     { downloadsEnabled: false, youtubeAvailable: () => true }
   );
   bot.emit('message', {
-    message_id: 11,
+    message_id: messageId,
     chat: { id: 801, type: 'private' },
     from: { id: 801, language_code: 'ru' },
     text,
   });
-  const sent = () => bot.calls.find(c => c.name === 'sendMessage');
-  for (let i = 0; i < 300 && !sent(); i++) {
+  const sent = () => bot.calls.filter(c => c.name === 'sendMessage');
+  for (let i = 0; i < 300 && sent().length < messages; i++) {
     await new Promise(resolve => setImmediate(resolve));
   }
-  return { message: sent(), fixed };
+  return { message: sent()[0], fixed, bot };
 }
 
 test('a share link in a message is answered with the post preview', async t => {
@@ -159,10 +161,39 @@ test('a share link in a message is answered with the post preview', async t => {
   assert.match(message.args[1], /previewlinkbot\.xyz\/reel\/DfE5ZLwPl-I\//);
 });
 
-test('a share link that does not resolve is left alone', async t => {
+test('a share link that does not resolve gets a note, once', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   redirects = { [SHARE]: '' };
-  const { message, fixed } = await send(SHARE);
+  const { message, fixed, bot } = await send(SHARE);
   assert.deepEqual(fixed, []);
-  assert.equal(message, undefined);
+  assert.match(message.args[1], /^⚠️ Instagram не отдал пост/);
+  assert.equal(message.args[2].reply_parameters.message_id, messageId);
+  assert.equal(message.args[2].link_preview_options.is_disabled, true);
+
+  // Editing the message does not repeat the note.
+  bot.emit('edited_message', {
+    message_id: messageId,
+    chat: { id: 801, type: 'private' },
+    from: { id: 801, language_code: 'ru' },
+    text: `${SHARE} !`,
+  });
+  for (let i = 0; i < 100; i++) await new Promise(r => setImmediate(r));
+  assert.equal(bot.calls.filter(c => c.name === 'sendMessage').length, 1);
+});
+
+test('a resolved link next to an unresolved one: both answered', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const other = 'https://www.instagram.com/share/OTHER1';
+  redirects = { [SHARE]: REEL, [other]: '' };
+  const { bot, fixed } = await send(`${SHARE} ${other}`, 2);
+  assert.deepEqual(fixed, ['https://www.instagram.com/reel/DfE5ZLwPl-I/']);
+  const texts = bot.calls
+    .filter(c => c.name === 'sendMessage')
+    .map(c => c.args[1]);
+  assert.equal(texts.length, 2);
+  assert.ok(texts.some(text => /^⚠️/.test(text)));
+  assert.ok(
+    texts.some(text => text.includes('previewlinkbot.xyz/reel/DfE5ZLwPl-I/'))
+  );
+  assert.ok(texts.some(text => text.includes(other)));
 });
