@@ -290,7 +290,10 @@ function registerMessageHandlers(bot, resolvers, options) {
             userId: msg.from?.id,
             textLength: messageText.length,
         });
-        let socialLinks = (0, link_utils_1.findsocialLinks)(messageText);
+        let socialLinks = (0, link_utils_1.findsocialLinks)(messageText, { instagramShare: true });
+        const shareTargets = await resolveShareLinks(socialLinks, chatId);
+        socialLinks = socialLinks.filter(link => !(0, link_utils_1.isInstagramShareLink)(link) || shareTargets.has(link));
+        const target = (link) => shareTargets.get(link) ?? link;
         if (socialLinks.length === 0) {
             await offerYouTubeDownload(msg, messageText, isGroup);
             return;
@@ -299,7 +302,7 @@ function registerMessageHandlers(bot, resolvers, options) {
         const disabledPlatforms = chatSettings?.disabled_platforms ?? [];
         if (disabledPlatforms.length > 0) {
             socialLinks = socialLinks.filter(link => {
-                const platform = (0, link_utils_1.classifySocialLink)(link);
+                const platform = (0, link_utils_1.classifySocialLink)(target(link));
                 return !platform || !disabledPlatforms.includes(platform);
             });
         }
@@ -321,7 +324,9 @@ function registerMessageHandlers(bot, resolvers, options) {
         const msgUserId = msg.from?.id;
         const eventChatId = isGroup ? chatId : undefined;
         const fixedLinks = await Promise.all(socialLinks.map(async (link) => {
-            const fullLink = link.startsWith('http') ? link : `https://${link}`;
+            const fullLink = target(link).startsWith('http')
+                ? target(link)
+                : `https://${target(link)}`;
             const platform = (0, link_utils_1.classifySocialLink)(fullLink);
             if (platform === 'pinterest') {
                 return fullLink;
@@ -459,7 +464,7 @@ function registerMessageHandlers(bot, resolvers, options) {
             }
         }
         if (chatSettings?.albums_enabled ?? true) {
-            maybeSendInstaCarouselAlbum(bot, chatId, socialLinks, msg).catch(err => {
+            maybeSendInstaCarouselAlbum(bot, chatId, socialLinks.map(target), msg).catch(err => {
                 runtime_1.log.warn('insta carousel album send failed', {
                     chatId,
                     err: String(err),
@@ -626,6 +631,19 @@ function scheduleInstaPreviewRefresh(bot, chatId, messageId, text, entities, fix
     })().catch(err => {
         runtime_1.log.warn('Insta preview refresh probe failed', { chatId, messageId, err: String(err) });
     });
+}
+async function resolveShareLinks(links, chatId) {
+    const targets = new Map();
+    await Promise.all(links.filter(link_utils_1.isInstagramShareLink).map(async (link) => {
+        const post = await (0, link_utils_1.resolveInstagramShareLink)(link);
+        if (post)
+            targets.set(link, post);
+        runtime_1.log.info('Instagram share link resolved', {
+            chatId,
+            resolved: Boolean(post),
+        });
+    }));
+    return targets;
 }
 async function maybeSendInstaCarouselAlbum(bot, chatId, socialLinks, sourceMsg) {
     const igLinks = socialLinks.filter(link => (0, link_utils_1.classifySocialLink)(link) === 'instagram');

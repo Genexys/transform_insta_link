@@ -172,7 +172,7 @@ The bot currently contains several distinct feature areas:
 - Threads support is intentionally disabled in code.
 - VK support is intentionally disabled in code.
 - Pinterest is recognized but not converted to a fixer service.
-- Instagram `/share/…` links are deliberately left alone: they carry a share token, not a shortcode, and the preview service has no route for them.
+- Instagram `/share/…` links carry a share token, not a shortcode. Before fixing, the bot follows Instagram's redirect (`resolveInstagramShareLink`, bare `Mozilla/5.0` user agent: a full Chrome one gets a JavaScript-only page) and handles the post it points to; a link that does not resolve is left alone. Inline mode cannot wait for that and skips them.
 - `redd.it/<id>` short links are rewritten to the proxy's `/comments/<id>` route.
 - `/help` is aligned with active support, but pass-through and disabled platforms still need careful wording when changed.
 
