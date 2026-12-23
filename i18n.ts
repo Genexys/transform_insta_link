@@ -114,6 +114,8 @@ const ru = {
         : ' Кнопкой ниже — оригинал ссылкой.'),
   instaVideoTooBig: (size?: string) =>
     `📦 ${ruOverBotLimit(size)} — поэтому оригинал по ссылке.`,
+  instaShareUnresolved:
+    '⚠️ Instagram не отдал пост по этой ссылке «Поделиться», поэтому превью не будет. Если пост открыт в браузере, пришлите ссылку из адресной строки (instagram.com/reel/… или /p/…) — её бот обработает.',
   instaVideoLinkButton: (size?: string) =>
     size ? `📥 Скачать · ${size}` : '📥 Скачать',
   instaCompressing: (size?: string) =>
@@ -431,6 +433,8 @@ const en: Strings = {
         : ' The button below gives the original as a link.'),
   instaVideoTooBig: size =>
     `📦 ${enOverBotLimit(size)}, so here is a link to the original.`,
+  instaShareUnresolved:
+    '⚠️ Instagram did not return the post behind this share link, so there is no preview. If the post is open in a browser, send the link from the address bar (instagram.com/reel/… or /p/…): the bot handles that one.',
   instaVideoLinkButton: size =>
     size ? `📥 Download · ${size}` : '📥 Download',
   instaCompressing: size =>

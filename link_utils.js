@@ -8,6 +8,8 @@ exports.convertToInstaFix = convertToInstaFix;
 exports.convertToInlineFix = convertToInlineFix;
 exports.classifySocialLink = classifySocialLink;
 exports.findsocialLinks = findsocialLinks;
+exports.isInstagramShareLink = isInstagramShareLink;
+exports.resolveInstagramShareLink = resolveInstagramShareLink;
 exports.youTubeVideo = youTubeVideo;
 exports.isYouTubeVideoUrl = isYouTubeVideoUrl;
 exports.canonicalYouTubeUrl = canonicalYouTubeUrl;
@@ -162,18 +164,56 @@ function classifySocialLink(url) {
     }
     return null;
 }
-function findsocialLinks(text) {
+function findsocialLinks(text, { instagramShare = false } = {}) {
     const socialLinks = [];
     for (const word of text.split(/\s+/)) {
         const candidate = word.match(URL_CANDIDATE_REGEX);
         if (!candidate)
             continue;
         const link = candidate[0].replace(TRAILING_PUNCTUATION_REGEX, '');
-        if (classifySocialLink(link)) {
+        if (classifySocialLink(link) ||
+            (instagramShare && isInstagramShareLink(link))) {
             socialLinks.push(link);
         }
     }
     return socialLinks;
+}
+const INSTAGRAM_SHARE_PATH_REGEX = /^\/share\/(?:(?:reel|reels|p|tv)\/)?[A-Za-z0-9_-]+\/?(?:[?#]|$)/;
+const INSTAGRAM_POST_PATH_REGEX = /^\/(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/;
+function isInstagramShareLink(url) {
+    const { host, path } = splitHostAndPath(url);
+    return ((hostIs(host, 'instagram.com') || hostIs(host, 'instagr.am')) &&
+        INSTAGRAM_SHARE_PATH_REGEX.test(path));
+}
+async function resolveInstagramShareLink(url, timeoutMs = 5000) {
+    const fullUrl = url.startsWith('http') ? url : `https://${url}`;
+    try {
+        const res = await fetch(fullUrl, {
+            method: 'GET',
+            redirect: 'manual',
+            headers: {
+                'user-agent': 'Mozilla/5.0',
+                accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+            },
+            signal: AbortSignal.timeout(timeoutMs),
+        });
+        await res.body?.cancel();
+        const location = res.headers.get('location');
+        if (!location)
+            return null;
+        const target = new URL(location, fullUrl);
+        const { host } = splitHostAndPath(target.href);
+        if (!hostIs(host, 'instagram.com'))
+            return null;
+        const post = target.pathname.match(INSTAGRAM_POST_PATH_REGEX);
+        if (!post)
+            return null;
+        const kind = post[1] === 'reels' ? 'reel' : post[1];
+        return `https://www.instagram.com/${kind}/${post[2]}/`;
+    }
+    catch {
+        return null;
+    }
 }
 const YOUTUBE_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com']);

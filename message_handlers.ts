@@ -23,6 +23,8 @@ import {
   convertToInstaFix,
   type FixerPreferences,
   findsocialLinks,
+  isInstagramShareLink,
+  resolveInstagramShareLink,
   canonicalYouTubeUrl,
   findYouTubeVideo,
   INSTA_FIX_DOMAIN,
@@ -351,6 +353,43 @@ export function registerMessageHandlers(
   // YouTube refuses the bot's own IP, so the button is offered only while the
   // home worker is connected. Always in private chats, in groups only when an
   // admin enabled it (one reply per link would be noise).
+  // A share link Instagram did not resolve: say so once per message, unless
+  // the chat turned Instagram off.
+  async function replyShareUnresolved(
+    msg: Message,
+    isGroup: boolean,
+    links: string[]
+  ) {
+    const chatId = msg.chat.id;
+    const handledKey = `${chatId}:${msg.message_id}`;
+    const known = handledLinksByMessage.get(handledKey);
+    const fresh = links.filter(link => !known?.has(link));
+    if (fresh.length === 0) return;
+    const chatSettings = isGroup ? await getChatSettings(chatId) : null;
+    if (chatSettings?.disabled_platforms?.includes('instagram')) return;
+    rememberHandledLinks(handledKey, fresh);
+
+    const L = strings(
+      isGroup
+        ? (normalizeLang(chatSettings?.language) ?? 'ru')
+        : langFromCode(msg.from?.language_code)
+    );
+    const threadId = (msg as Message & { message_thread_id?: number })
+      .message_thread_id;
+    try {
+      await bot.sendMessage(chatId, L.instaShareUnresolved, {
+        reply_parameters: {
+          message_id: msg.message_id,
+          allow_sending_without_reply: true,
+        },
+        link_preview_options: { is_disabled: true },
+        ...(isGroup && threadId ? { message_thread_id: threadId } : {}),
+      } as SendMessageOptionsWithEntities);
+    } catch (err) {
+      log.warn('Share link note failed', { chatId, err: String(err) });
+    }
+  }
+
   async function offerYouTubeDownload(
     msg: Message,
     messageText: string,
@@ -446,7 +485,21 @@ export function registerMessageHandlers(
       textLength: messageText.length,
     });
 
-    let socialLinks = findsocialLinks(messageText);
+    let socialLinks = findsocialLinks(messageText, { instagramShare: true });
+    // Share links stand for the post Instagram redirects them to. One it does
+    // not resolve stays as it is, with a short reply saying so: silence looks
+    // like the bot is broken.
+    const shareTargets = await resolveShareLinks(socialLinks, chatId);
+    const unresolvedShare = socialLinks.filter(
+      link => isInstagramShareLink(link) && !shareTargets.has(link)
+    );
+    if (unresolvedShare.length > 0) {
+      await replyShareUnresolved(msg, isGroup, unresolvedShare);
+    }
+    socialLinks = socialLinks.filter(
+      link => !isInstagramShareLink(link) || shareTargets.has(link)
+    );
+    const target = (link: string) => shareTargets.get(link) ?? link;
     if (socialLinks.length === 0) {
       await offerYouTubeDownload(msg, messageText, isGroup);
       return;
@@ -456,7 +509,7 @@ export function registerMessageHandlers(
     const disabledPlatforms = chatSettings?.disabled_platforms ?? [];
     if (disabledPlatforms.length > 0) {
       socialLinks = socialLinks.filter(link => {
-        const platform = classifySocialLink(link);
+        const platform = classifySocialLink(target(link));
         return !platform || !disabledPlatforms.includes(platform);
       });
     }
@@ -486,7 +539,9 @@ export function registerMessageHandlers(
 
     const fixedLinks = await Promise.all(
       socialLinks.map(async link => {
-        const fullLink = link.startsWith('http') ? link : `https://${link}`;
+        const fullLink = target(link).startsWith('http')
+          ? target(link)
+          : `https://${target(link)}`;
         const platform = classifySocialLink(fullLink);
         if (platform === 'pinterest') {
           return fullLink;
@@ -700,7 +755,12 @@ export function registerMessageHandlers(
     }
 
     if (chatSettings?.albums_enabled ?? true) {
-      maybeSendInstaCarouselAlbum(bot, chatId, socialLinks, msg).catch(err => {
+      maybeSendInstaCarouselAlbum(
+        bot,
+        chatId,
+        socialLinks.map(target),
+        msg
+      ).catch(err => {
         log.warn('insta carousel album send failed', {
           chatId,
           err: String(err),
@@ -937,6 +997,25 @@ function scheduleInstaPreviewRefresh(
   })().catch(err => {
     log.warn('Insta preview refresh probe failed', { chatId, messageId, err: String(err) });
   });
+}
+
+// Instagram share link -> the post's URL, for the links Instagram resolved.
+async function resolveShareLinks(
+  links: string[],
+  chatId: number
+): Promise<Map<string, string>> {
+  const targets = new Map<string, string>();
+  await Promise.all(
+    links.filter(isInstagramShareLink).map(async link => {
+      const post = await resolveInstagramShareLink(link);
+      if (post) targets.set(link, post);
+      log.info('Instagram share link resolved', {
+        chatId,
+        resolved: Boolean(post),
+      });
+    })
+  );
+  return targets;
 }
 
 async function maybeSendInstaCarouselAlbum(

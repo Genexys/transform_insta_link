@@ -78,6 +78,7 @@ const ru = {
                 ? ' Кнопкой ниже — сжатая копия в чат.'
                 : ' Кнопкой ниже — оригинал ссылкой.'),
     instaVideoTooBig: (size) => `📦 ${ruOverBotLimit(size)} — поэтому оригинал по ссылке.`,
+    instaShareUnresolved: '⚠️ Instagram не отдал пост по этой ссылке «Поделиться», поэтому превью не будет. Если пост открыт в браузере, пришлите ссылку из адресной строки (instagram.com/reel/… или /p/…) — её бот обработает.',
     instaVideoLinkButton: (size) => size ? `📥 Скачать · ${size}` : '📥 Скачать',
     instaCompressing: (size) => `⏳ ${ruOverBotLimit(size)}. Готовлю сжатую копию для просмотра — это может занять пару минут…`,
     instaCompressedCaption: (size, stars) => `🎥 Сжатая копия для просмотра. ${ruOverBotLimit(size)}; оригинал можно сохранить ссылкой за ⭐${stars} (кнопка «Сохранить») или с /premium.`,
@@ -304,6 +305,7 @@ const en = {
                 ? ' The button below gives a compressed copy in the chat.'
                 : ' The button below gives the original as a link.'),
     instaVideoTooBig: size => `📦 ${enOverBotLimit(size)}, so here is a link to the original.`,
+    instaShareUnresolved: '⚠️ Instagram did not return the post behind this share link, so there is no preview. If the post is open in a browser, send the link from the address bar (instagram.com/reel/… or /p/…): the bot handles that one.',
     instaVideoLinkButton: size => size ? `📥 Download · ${size}` : '📥 Download',
     instaCompressing: size => `⏳ ${enOverBotLimit(size)}. Preparing a compressed copy to watch; this can take a couple of minutes…`,
     instaCompressedCaption: (size, stars) => `🎥 A compressed copy to watch. ${enOverBotLimit(size)}; the original can be saved as a link for ⭐${stars} (the Save button) or with /premium.`,

@@ -249,7 +249,13 @@ export function classifySocialLink(url: string): SocialPlatform | null {
   return null;
 }
 
-export function findsocialLinks(text: string): string[] {
+// `instagramShare` also picks up instagram.com/share/… links, which are only
+// usable once resolveInstagramShareLink has turned them into the post's URL
+// (inline mode cannot wait for that, so it leaves them out).
+export function findsocialLinks(
+  text: string,
+  { instagramShare = false }: { instagramShare?: boolean } = {}
+): string[] {
   const socialLinks: string[] = [];
 
   for (const word of text.split(/\s+/)) {
@@ -257,12 +263,65 @@ export function findsocialLinks(text: string): string[] {
     if (!candidate) continue;
 
     const link = candidate[0].replace(TRAILING_PUNCTUATION_REGEX, '');
-    if (classifySocialLink(link)) {
+    if (
+      classifySocialLink(link) ||
+      (instagramShare && isInstagramShareLink(link))
+    ) {
       socialLinks.push(link);
     }
   }
 
   return socialLinks;
+}
+
+// instagram.com/share/<token>, /share/reel/<token>, /share/p/<token>: the
+// "copy link" of the Instagram app. The token is not the post's shortcode;
+// Instagram redirects it to the post.
+const INSTAGRAM_SHARE_PATH_REGEX =
+  /^\/share\/(?:(?:reel|reels|p|tv)\/)?[A-Za-z0-9_-]+\/?(?:[?#]|$)/;
+const INSTAGRAM_POST_PATH_REGEX = /^\/(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/;
+
+export function isInstagramShareLink(url: string): boolean {
+  const { host, path } = splitHostAndPath(url);
+  return (
+    (hostIs(host, 'instagram.com') || hostIs(host, 'instagr.am')) &&
+    INSTAGRAM_SHARE_PATH_REGEX.test(path)
+  );
+}
+
+// The post a share link points at, as https://www.instagram.com/<kind>/<code>/
+// without the tracking query, or null when Instagram does not say (a login
+// wall, an expired token, a timeout). The bare "Mozilla/5.0" user agent is
+// deliberate: Instagram redirects it, while a full Chrome user agent gets a
+// 200 page that only redirects from JavaScript, with no post URL in it.
+export async function resolveInstagramShareLink(
+  url: string,
+  timeoutMs = 5000
+): Promise<string | null> {
+  const fullUrl = url.startsWith('http') ? url : `https://${url}`;
+  try {
+    const res = await fetch(fullUrl, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'user-agent': 'Mozilla/5.0',
+        accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    await res.body?.cancel();
+    const location = res.headers.get('location');
+    if (!location) return null;
+    const target = new URL(location, fullUrl);
+    const { host } = splitHostAndPath(target.href);
+    if (!hostIs(host, 'instagram.com')) return null;
+    const post = target.pathname.match(INSTAGRAM_POST_PATH_REGEX);
+    if (!post) return null;
+    const kind = post[1] === 'reels' ? 'reel' : post[1];
+    return `https://www.instagram.com/${kind}/${post[2]}/`;
+  } catch {
+    return null;
+  }
 }
 
 // YouTube videos. Telegram already previews YouTube links, so these are never
