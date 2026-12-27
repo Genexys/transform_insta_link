@@ -1,6 +1,9 @@
 // Shared pure helpers for social link parsing and URL rewriting.
 
-export const INSTA_FIX_DOMAIN = 'previewlinkbot.xyz';
+// INSTA_PREVIEW_HOST moves every Instagram link to another host, e.g. a
+// temporary tunnel while the Railway service is down.
+export const INSTA_FIX_DOMAIN =
+  process.env.INSTA_PREVIEW_HOST || 'previewlinkbot.xyz';
 export const INSTA_FIX_DOMAIN_LEGACY =
   'instapreviewservice-production.up.railway.app';
 export const INSTA_FIX_FALLBACK = 'kkinstagram.com';
