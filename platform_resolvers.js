@@ -27,11 +27,13 @@ function createPlatformResolvers(sendAdminAlert) {
         const selfHostedUrl = reelPreview ?? pagePath;
         try {
             if (Date.now() >= instaHealthyUntil) {
-                await fetchWithRetry(`https://${link_utils_1.INSTA_FIX_DOMAIN}/health`, {
+                const res = await fetchWithRetry(`https://${link_utils_1.INSTA_FIX_DOMAIN}/health`, {
                     method: 'GET',
                     redirect: 'manual',
                     signal: AbortSignal.timeout(INSTA_HEALTH_TIMEOUT_MS),
                 });
+                if (!res.ok)
+                    throw new Error(`health ${res.status}`);
                 instaHealthyUntil = Date.now() + INSTA_HEALTH_OK_TTL_MS;
                 instaSelfHostedDown = false;
             }
@@ -52,7 +54,9 @@ function createPlatformResolvers(sendAdminAlert) {
                 return fallbackUrl;
             }
             catch { }
-            runtime_1.log.error('Both Instagram services are unreachable', { url: originalUrl });
+            runtime_1.log.error('Both Instagram services are unreachable', {
+                url: originalUrl,
+            });
             (0, db_1.logLinkEvent)('instagram', 'none', true, chatId, userId);
             sendAdminAlert(`[INSTAGRAM] Оба сервиса недоступны\nURL: ${originalUrl}`).catch(() => { });
             return fallbackUrl;
