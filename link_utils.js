@@ -59,7 +59,7 @@ function revertUrlForDownload(url) {
             continue;
         const fixerEsc = fixer.replace(/\./g, '\\.');
         const isShortCode = new RegExp(`${fixerEsc}/[A-Za-z0-9._-]+/?(?:[?#]|$)`).test(result);
-        result = result.replace(fixer, isShortCode ? 'vt.tiktok.com' : 'tiktok.com');
+        result = result.replace(new RegExp(`(?:www\\.)?${fixerEsc}`), isShortCode ? 'vt.tiktok.com' : 'www.tiktok.com');
     }
     for (const fixer of exports.TWITTER_FIXERS) {
         result = result.replace(fixer, 'x.com');

@@ -63,14 +63,15 @@ export function revertUrlForDownload(url: string): string {
     // subdomain was dropped on conversion. Reverting to bare tiktok.com/<code>/
     // makes TikTok 404 (yt-dlp: "Unsupported URL"), so a bare shortcode path
     // must revert to vt.tiktok.com. Full author/video links revert to
-    // tiktok.com as before.
+    // www.tiktok.com: yt-dlp's TikTok extractor matches only that host, and
+    // bare tiktok.com/@user/video/<id> is "Unsupported URL".
     const fixerEsc = fixer.replace(/\./g, '\\.');
     const isShortCode = new RegExp(
       `${fixerEsc}/[A-Za-z0-9._-]+/?(?:[?#]|$)`
     ).test(result);
     result = result.replace(
-      fixer,
-      isShortCode ? 'vt.tiktok.com' : 'tiktok.com'
+      new RegExp(`(?:www\\.)?${fixerEsc}`),
+      isShortCode ? 'vt.tiktok.com' : 'www.tiktok.com'
     );
   }
   for (const fixer of TWITTER_FIXERS) {
