@@ -160,7 +160,7 @@ test('revertUrlForDownload converts fixer links back to original domains', () =>
   );
   assert.equal(
     revertUrlForDownload(`https://${TIKTOK_FIXERS[0]}/@user/video/123`),
-    'https://tiktok.com/@user/video/123'
+    'https://www.tiktok.com/@user/video/123'
   );
   assert.equal(
     revertUrlForDownload(`https://${TWITTER_FIXERS[1]}/openai/status/12345`),
@@ -180,10 +180,15 @@ test('revertUrlForDownload restores vt. subdomain for TikTok short links', () =>
     revertUrlForDownload(`https://${TIKTOK_FIXERS[0]}/ZSXhNchQu/`),
     'https://vt.tiktok.com/ZSXhNchQu/'
   );
-  // Full author/video links stay on tiktok.com (already resolvable).
+  // Full author/video links go to www.tiktok.com: yt-dlp's TikTok extractor
+  // rejects bare tiktok.com/@user/video/<id> as "Unsupported URL".
   assert.equal(
     revertUrlForDownload(`https://${TIKTOK_FIXERS[0]}/@user/video/123`),
-    'https://tiktok.com/@user/video/123'
+    'https://www.tiktok.com/@user/video/123'
+  );
+  assert.equal(
+    revertUrlForDownload(`https://www.${TIKTOK_FIXERS[0]}/@user/video/123`),
+    'https://www.tiktok.com/@user/video/123'
   );
 });
 
@@ -264,7 +269,7 @@ test('converters handle subdomains without leaving a broken host', () => {
   );
   assert.equal(
     revertUrlForDownload(`https://${TIKTOK_FIXERS[0]}/t/ZTabc/`),
-    'https://tiktok.com/t/ZTabc/'
+    'https://www.tiktok.com/t/ZTabc/'
   );
   assert.equal(
     convertToInlineFix('https://m.instagram.com/p/abc123/'),
