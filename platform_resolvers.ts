@@ -58,11 +58,14 @@ export function createPlatformResolvers(sendAdminAlert: SendAdminAlert) {
 
     try {
       if (Date.now() >= instaHealthyUntil) {
-        await fetchWithRetry(`https://${INSTA_FIX_DOMAIN}/health`, {
+        const res = await fetchWithRetry(`https://${INSTA_FIX_DOMAIN}/health`, {
           method: 'GET',
           redirect: 'manual',
           signal: AbortSignal.timeout(INSTA_HEALTH_TIMEOUT_MS),
         });
+        // A stopped Railway service still answers, with 404 "Application not
+        // found"; only the service itself says 200.
+        if (!res.ok) throw new Error(`health ${res.status}`);
         instaHealthyUntil = Date.now() + INSTA_HEALTH_OK_TTL_MS;
         instaSelfHostedDown = false;
       }
@@ -81,7 +84,9 @@ export function createPlatformResolvers(sendAdminAlert: SendAdminAlert) {
         logLinkEvent('instagram', INSTA_FIX_FALLBACK, true, chatId, userId);
         return fallbackUrl;
       } catch {}
-      log.error('Both Instagram services are unreachable', { url: originalUrl });
+      log.error('Both Instagram services are unreachable', {
+        url: originalUrl,
+      });
       logLinkEvent('instagram', 'none', true, chatId, userId);
       sendAdminAlert(
         `[INSTAGRAM] Оба сервиса недоступны\nURL: ${originalUrl}`
