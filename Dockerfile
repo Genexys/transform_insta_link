@@ -1,4 +1,4 @@
-FROM node:26.13.1-bookworm-slim
+FROM node:26.15.1-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-venv ffmpeg ca-certificates \
